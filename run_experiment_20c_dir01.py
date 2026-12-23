@@ -40,7 +40,16 @@ parser.add_argument('--distribution', type=str,   default='Dir_0.1',
                     help='Data distribution (default: Dir_0.1)')
 parser.add_argument('--k_select',    type=int,   default=8,
                     help='Number of clients to select per round (default: 8)')
+parser.add_argument('--split', choices=['random', 'family_disjoint'],
+                    default='random',
+                    help='evaluation protocol for the global holdout')
+parser.add_argument('--min_samples', type=int, default=20,
+                    help='per-class floor; <=0 disables it so cov(S) can vary')
 args = parser.parse_args()
+
+# Deterministic cuBLAS workspace, set before torch initialises CUDA.
+import os
+os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
 
 import torch
 from fl_client                import FLClient
@@ -248,6 +257,8 @@ else:
 fl_main_v2.main(config={
     'distribution':  args.distribution,
     'n_clients':     20,
+    'min_samples':   args.min_samples,
+    'split':         args.split,
     'k_select':      args.k_select,
     'results_dir':   results_dir,
     'experiment':    f"{args.method}_seed{args.seed}",

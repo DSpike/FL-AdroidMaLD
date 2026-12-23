@@ -24,19 +24,28 @@ import os
 # 1. DATA LOADING
 # ─────────────────────────────────────────────
 
-def load_and_prepare(data_path, label_col='Category', random_state=42):
+def load_and_prepare(data_path, label_col='Category', random_state=42,
+                     return_family=False):
     """
     Load dataset, impute nulls, encode labels.
     Returns X (ndarray), y (ndarray), feature_names, class_names, label_encoder.
+    With return_family=True, appends the raw Family labels, which the
+    family-disjoint protocol needs. Default is unchanged for existing callers.
     """
     df = pd.read_csv(data_path)
+    _fam = df['Family'].astype(str).values if 'Family' in df.columns else None
 
     drop_cols = [c for c in ['Family'] if c in df.columns]
     feature_cols = [c for c in df.columns if c not in [label_col] + drop_cols]
 
-    # Impute nulls with column mean
-    imputer = SimpleImputer(strategy='mean')
-    X = imputer.fit_transform(df[feature_cols])
+    # Structurally absent cells, NOT missing data. This dataset is assembled
+    # from per-category files whose column sets differ, so an empty cell means
+    # the feature was all-zero in that category's source file and was dropped
+    # during cleaning. Zero is the truthful reconstruction.
+    # Mean imputation wrote a category-unique constant into a category-unique
+    # set of columns, which made the label recoverable exactly from the
+    # missingness pattern (RF on the mask alone: macro-F1 1.0000).
+    X = df[feature_cols].fillna(0.0).values
 
     le = LabelEncoder()
     y = le.fit_transform(df[label_col])
@@ -46,12 +55,45 @@ def load_and_prepare(data_path, label_col='Category', random_state=42):
     for cls, count in zip(le.classes_, np.bincount(y)):
         print(f"  {cls:<20}: {count:>5}")
 
+    if return_family:
+        if _fam is None:
+            raise ValueError("'Family' column absent; family-disjoint split needs it")
+        return X, y, feature_cols, le.classes_, le, _fam
     return X, y, feature_cols, le.classes_, le
 
 
 # ─────────────────────────────────────────────
 # 2. GLOBAL HOLDOUT SPLIT — DONE FIRST
 # ─────────────────────────────────────────────
+
+def family_holdout_split(X, y, families, test_size=0.2, random_state=42):
+    """
+    FAMILY-DISJOINT holdout: hold out whole malware families, stratified within
+    each category, so no family appears in both train and test.
+
+    The 164 families in CCCS-CIC-AndMal-2020 are nested inside its 12
+    categories, so a stratified random row split leaves close relatives of
+    nearly every test sample in training. Measured centrally, that inflates
+    performance substantially: a 1-NN classifier, which does no training,
+    scores 94.56% macro-F1 under a random split and 59.93% here.
+
+    Because families differ enormously in size, the realised test fraction
+    varies with the seed (19.5% to 32.6% observed). That variation is reported
+    rather than suppressed: the family partition is a function of random_state,
+    so averaging over seeds averages over partitions.
+
+    Returns: X_train, X_test, y_train, y_test
+    """
+    from family_split import family_disjoint_split, split_report
+    tr, te = family_disjoint_split(y, families, test_frac=test_size,
+                                   random_state=random_state)
+    ok, rep = split_report(y, families, tr, te)
+    print("\nFamily-disjoint split:")
+    print(rep)
+    if not ok:
+        raise RuntimeError("family overlap detected; protocol violated")
+    return X[tr], X[te], y[tr], y[te]
+
 
 def global_holdout_split(X, y, test_size=0.2, random_state=42):
     """
@@ -80,7 +122,17 @@ def _compute_adaptive_floor(y_train, n_clients, desired_min=20):
     floors = {}
     for cls in np.unique(y_train):
         total = int(np.sum(y_train == cls))
-        floors[cls] = max(5, min(desired_min, total // n_clients))
+        if desired_min <= 0:
+            # Floor disabled. Permits genuine class absence, without which
+            # cov(S) is identically 1.0 and the coverage term cannot influence
+            # selection at any k. Measured sd(cov) at k=8: 0.000 with floor,
+            # 0.022 without (n=20), 0.041 without (n=50).
+            floors[cls] = 0
+        else:
+            # NOTE: formerly max(5, ...), which made any positive desired_min
+            # yield a floor of at least 5 and so left no intermediate regime
+            # between "every client holds every class" and "classes vanish".
+            floors[cls] = max(1, min(desired_min, total // n_clients))
     return floors
 
 

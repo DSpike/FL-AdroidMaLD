@@ -1,0 +1,102 @@
+% =====================================================================
+% DISCLOSURE: the class-coverage term is constant under this partitioner.
+%
+% WHERE THIS GOES: as a subsection at the end of Section V (Results),
+% immediately after the term-ablation discussion, OR as its own short
+% section before the Conclusion. It must precede the Conclusion either way.
+%
+% PASSAGES THAT MUST CHANGE IF THIS IS INCLUDED (none are optional):
+%
+%  1. ABSTRACT. Remove or qualify any claim that the fitness function is
+%     collective by virtue of cov(S). The surviving collective element is
+%     div_pair(S), which the ablation finds inert at n=15.
+%
+%  2. Sec. II-D "Research Gap", final sentence. Currently:
+%     "This work is the first to couple a collective subset fitness---
+%      explicitly including the irreducibly set-level class-coverage term
+%      cov(S) ...---with metaheuristic search on a 12-class malware task".
+%     The parenthetical is false under the partitioner actually used.
+%
+%  3. Sec. V-F, final sentence of the ablation paragraph. Currently:
+%     "its interaction with the set-level cov(S)---evaluated via the set
+%      union \bigcup_{i\in S} C_i and therefore irreducibly collective---
+%      under subset-level metaheuristic search is what per-client ranking
+%      cannot replicate". The union is the full class set for every S.
+%
+%  4. Table~\ref{tab:ablation}, row "No cov [beta=0]". The reported
+%     p=0.051, r=0.558 cannot reflect the coverage term; see below.
+%
+%  5. Sec. V-F sentence "coverage as secondary regularization" -> delete.
+% =====================================================================
+
+\subsection{Disclosure: the coverage term is constant under the partitioner used}
+\label{sec:covdisclosure}
+
+A verification of the fitness function against the partitioner that generates
+the experimental data shows that the class-coverage term $\text{cov}(S)$ is
+constant, and therefore that it cannot have influenced any selection reported
+in this paper. We state the finding, its cause, and its consequences in full.
+
+\paragraph{The finding}
+Running the partitioner used throughout
+(\texttt{distribute\_dirichlet} at $\alpha{=}0.1$, $n{=}20$ clients, with its
+default minimum-sample setting) on the training split, every one of the 20
+clients holds samples from all $C{=}12$ malware categories: minimum, maximum and
+mean classes-per-client are all 12. Since
+$\text{cov}(S) = \tfrac{1}{C}\,\bigl|\bigcup_{i\in S}\mathcal{C}_i\bigr|$, it
+follows that $\text{cov}(S)=1$ for every subset $S$ at every cardinality,
+including $k{=}1$. Measured across random subsets, the standard deviation of
+$\text{cov}(S)$ is exactly $0.0000$ at $k=1,2,3,4,6,8$ and $12$.
+
+\paragraph{The cause}
+The partitioner applies an adaptive per-class floor: it computes
+$\text{floor}_c = \max\bigl(5, \min(20, N_c/n)\bigr)$ for each class $c$ and then
+redistributes samples until every client meets that floor for every class. The
+floor was introduced to prevent cross-validation collapse on the smallest
+categories, which hold 95 and 123 training samples. It is a common safeguard in
+federated learning implementations. Its side effect is that class \emph{presence}
+becomes universal, so a coverage objective defined on the set union has nothing
+left to discriminate.
+
+\paragraph{Consequence for the fitness function}
+With $\text{cov}(S)$ constant, the term $\beta\,\text{cov}(S)$ adds the same
+value to every candidate subset and cannot change the $\arg\max$ of $F(S)$. The
+coverage term has therefore contributed nothing to any selection in any
+experiment reported here. The effective objective reduces to
+$\alpha\,\text{div}(S)$, which is modular, plus a constant, plus
+$\lambda\,\text{div}_{pair}(S)$, which does vary because class \emph{proportions}
+differ even where class presence does not, but which the ablation finds
+indistinguishable from zero at $n{=}15$. A modular objective is maximised exactly
+by top-$k$ ranking, which is consistent with the observed equivalence between the
+metaheuristic instantiations, uniform random selection and per-client ranking in
+Table~\ref{tab:sota}.
+
+\paragraph{Consequence for the ablation}
+Setting $\beta{=}0$ removes a constant and must therefore yield identical
+selections to the full objective. The difference reported for that condition in
+Table~\ref{tab:ablation} ($p{=}0.051$, $r{=}0.558$) cannot be an effect of the
+coverage term and is run-to-run nondeterminism. This is consistent with, and
+independently corroborates, the 1 to 3 percentage point fixed-seed variation
+documented in Section~\ref{sec:limitations}.
+
+\paragraph{Scope}
+The constancy is a property of the partitioner, not of the dataset or of
+coverage objectives in general. At $\alpha{=}0.05$ one client lacks one class, so
+$\text{cov}(S)$ varies only at $k{=}1$ and is constant for all $k\ge 2$. Producing
+a regime in which coverage discriminates would require lowering or removing the
+floor, which reintroduces the minority-class collapse the floor was added to
+prevent.
+
+\paragraph{What this implies beyond this paper}
+Two conditions make a coverage-based collective objective inert, and together
+they cover most practical configurations. Where a partitioner enforces a
+per-class minimum, as this one and many others do, coverage is constant at every
+$k$. Where no floor is enforced, coverage saturates once the selected subset is
+large enough to cover all classes with high probability, at approximately
+$k^{*} = \ln C / \ln\bigl(1/(1-\pi)\bigr)$, where $\pi$ is the per-client
+probability of holding a given class; above $k^{*}$ it is again effectively
+constant. A coverage term is therefore discriminative only in a narrow band of
+configurations, and any work employing one should report the measured variance of
+that term across candidate subsets before attributing results to it. We recommend
+this check as routine practice, and note that its absence is a plausible source
+of irreproducible gains reported for diversity-based client selection.

@@ -1,0 +1,86 @@
+% =====================================================================
+% DRAFT REPLACEMENT for Sec. II-D "Research Gap" (currently the paragraph
+% beginning "As Table~\ref{tab:relwork} shows, prior metaheuristic
+% client-selection methods---Khan \& Goodridge, Ben Driss et al., ...").
+%
+% WHY IT NEEDS REPLACING: the existing paragraph's claim rests on cov(S)
+% being "the irreducibly set-level class-coverage term". Under the
+% partitioner actually used, cov(S) is identically 1.0 (see
+% sec_coverage_disclosure.tex), so that claim cannot stand.
+%
+% WHAT THIS DRAFT DOES: keeps the taxonomy of prior work, which is sound
+% and verified, and replaces the novelty claim with the two findings the
+% evidence actually supports. It is a DRAFT for the author's judgement,
+% not a finished section: the framing decision is the author's.
+%
+% DEPENDENCIES: assumes sec_coverage_disclosure.tex is included, and that
+% the family-disjoint evaluation results are reported in Sec. V.
+% =====================================================================
+
+\subsection{Research Gap}
+
+As Table~\ref{tab:relwork} shows, prior metaheuristic client-selection
+methods---Khan \& Goodridge, Ben Driss \emph{et al.}, FedCSGA and
+FedGenBlk---optimise \emph{additive per-client} fitness functions
+$F(S)=\sum_{i\in S}f(i)$, evaluated independently per client. Absent resource
+constraints such objectives are maximised exactly by top-$k$ ranking, and none
+captures inter-client statistical structure such as class-distribution coverage
+or pairwise diversity. Prior collective subset-selection methods---DivFL, DPP
+and FedDiverse---use set functions that do capture inter-client interactions,
+but do not employ metaheuristic search and have not been evaluated on malware
+classification.
+
+That observation motivated the present work, and the natural claim to draw from
+it is that coupling a collective subset fitness with metaheuristic search on a
+multi-class malware task is unoccupied territory. We do not make that claim.
+Two findings, both established here, show that the territory is unoccupied for
+reasons that a new method does not address.
+
+\paragraph{The collective term is not discriminative in the regimes that are
+actually used}
+The class-coverage term $\text{cov}(S)$, which supplies the set-level structure
+that distinguishes a collective objective from an additive one, is constant
+under the partitioner employed throughout this work and therefore cannot
+influence selection
+(Section~\ref{sec:covdisclosure}). The cause generalises beyond this
+implementation. Where a partitioner enforces a per-class minimum, a standard
+safeguard against minority-class collapse, every client holds every class and
+coverage is constant at every $k$. Where no floor is enforced, coverage
+saturates once the selected subset is large enough to cover all classes with
+high probability, at approximately
+$k^{*} = \ln C/\ln\bigl(1/(1-\pi)\bigr)$. A coverage-based objective is thus
+discriminative only in a narrow band between these two regimes. This is a
+property of the objective and the partitioner, not of any particular search
+procedure, so no metaheuristic can recover an effect that is absent from the
+landscape it searches.
+
+\paragraph{The evaluation protocol in this literature cannot resolve selection
+effects}
+Under the stratified random split used throughout the published work on
+CCCS-CIC-AndMal-2020, nine standard classifiers span 92.7\% to 99.1\% macro-F1,
+a range of 6.4 points against the ceiling, with per-model standard deviations
+below one point (Section~\ref{sec:baselines}). A protocol that compresses the
+entire space of detection models into six points leaves no headroom in which a
+client-selection method could demonstrate a benefit. The compression is not
+incidental: the 164 malware families in this dataset are nested within its 12
+categories, so a random row split places relatives of nearly every test sample
+in the training set. A one-nearest-neighbour classifier, which performs no
+training, reaches 94.6\% under that protocol and falls to 59.9\% when families
+are held out. The standard protocol therefore rewards same-family memorisation
+rather than category-level learning.
+
+\paragraph{Contributions}
+Accordingly this paper is an evaluation study rather than a method proposal. We
+contribute: (i) a discriminability condition for coverage-based collective
+objectives in federated client selection, with the two saturation regimes above,
+and a recommendation that the variance of any such term be measured across
+candidate subsets before results are attributed to it; (ii) a family-disjoint
+evaluation protocol for CCCS-CIC-AndMal-2020, under which the spread across
+detection models widens from 6.4 to 30.7 points and the ranking of model
+families changes; (iii) a controlled comparison of nine client-selection
+strategies under both protocols, with an explicit discriminability diagnostic
+relating cross-method spread to within-method seed variance; and (iv) a
+reproducible account of three evaluation faults that affect results on this
+dataset---a label leak arising from imputing structurally absent features, the
+accuracy--macro-F1 divergence under 145:1 class imbalance, and the dependence of
+reported figures on training budget under early stopping.

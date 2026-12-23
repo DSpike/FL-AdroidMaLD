@@ -93,9 +93,10 @@ ao_rds = np.array(ao_rds_list)
 
 converged_poco = poco_rds[poco_rds < MAX_ROUNDS]
 converged_ao   = ao_rds[ao_rds < MAX_ROUNDS]
+rds_poco       = converged_poco.mean() if len(converged_poco) else float('nan')
 
 print(f"\nPoCo (proper): F1={poco_f1.mean():.2f}±{poco_f1.std():.2f}%  "
-      f"Rds={converged_poco.mean():.1f if len(converged_poco) else 0:.1f}  "
+      f"Rds={rds_poco:.1f}  "
       f"Fails={poco_fails}/15")
 print(f"AO (ours)    : F1={ao_f1.mean():.2f}±{ao_f1.std():.2f}%  "
       f"Rds={converged_ao.mean():.1f}  Fails={15-len(ao_f1_list)}/15")

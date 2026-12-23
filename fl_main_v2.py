@@ -15,6 +15,12 @@ Ablation variants:
 """
 
 import os
+
+# Deterministic cuBLAS workspace. Must precede the torch import so that it is
+# in place before CUDA is initialised.
+os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+
+import random
 import time
 import numpy as np
 import torch
@@ -22,6 +28,7 @@ import torch
 from federated_data_distribution import (
     load_and_prepare,
     global_holdout_split,
+    family_holdout_split,
     get_all_distributions,
 )
 from models.cnn_gru import CNNGRU, get_initial_weights
@@ -38,6 +45,8 @@ CONFIG = {
     'distribution':   'Dir_0.5',
 
     'n_clients':      10,
+    'min_samples':    20,
+    'split':          'random',   # or 'family_disjoint'     # per-class floor; <=0 disables it (lets cov(S) vary)
     'k_select':       8,       # AOA selects 8 of 10 in phase 2
     'n_rounds':       50,
     'gapso_round':    20,      # GA+PSO runs after this round; masking + AOA start from round 21
@@ -146,14 +155,29 @@ def _aoa_select(
 # Main
 # -----------------------------------------------------------------------
 
+def _seed_everything(seed):
+    """Seed every RNG and disable nondeterministic CUDA kernels.
+
+    Without this, cuDNN autotuning and nondeterministic kernels make repeat runs
+    at a fixed seed differ by 1-3 pp in F1-macro, which is larger than the effects
+    the experiments are meant to measure.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark     = False
+    torch.use_deterministic_algorithms(True, warn_only=True)
+
+
 def main(config=None):
     cfg = dict(CONFIG)
     if config is not None:
         cfg.update(config)
 
     start = time.time()
-    torch.manual_seed(cfg['random_state'])
-    np.random.seed(cfg['random_state'])
+    _seed_everything(cfg['random_state'])
 
     device = torch.device(cfg['device'])
     print(f"\n{'='*60}")
@@ -174,13 +198,21 @@ def main(config=None):
     _overhead_writer.writerow(['round', 'phase', 'sel_overhead_s'])
 
     # --- Data ---
-    X, y, feature_cols, class_names, le = load_and_prepare(cfg['data_path'])
-    X_train, X_test, y_train, y_test    = global_holdout_split(X, y, random_state=cfg['random_state'])
+    if cfg.get('split', 'random') == 'family_disjoint':
+        X, y, feature_cols, class_names, le, fam = load_and_prepare(
+            cfg['data_path'], return_family=True)
+        X_train, X_test, y_train, y_test = family_holdout_split(
+            X, y, fam, random_state=cfg['random_state'])
+    else:
+        X, y, feature_cols, class_names, le = load_and_prepare(cfg['data_path'])
+        X_train, X_test, y_train, y_test = global_holdout_split(
+            X, y, random_state=cfg['random_state'])
     print(f"Train={len(y_train)}  Test={len(y_test)}  Features={X_train.shape[1]}")
 
     distributions = get_all_distributions(
         X_train, y_train,
         n_clients    = cfg['n_clients'],
+        min_samples  = cfg.get('min_samples', 20),
         random_state = cfg['random_state'],
     )
     client_data = distributions[cfg['distribution']]

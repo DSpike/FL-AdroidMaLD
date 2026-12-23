@@ -1,0 +1,70 @@
+% =====================================================================
+% Centralized 12-category comparison on CCCS-CIC-AndMal-2020.
+%
+% THE POINT OF THIS TABLE is the "Evaluation protocol" column, not the
+% ranking. Our own figures appear under both protocols so the reader can
+% see that the 11.5-point difference between them is larger than any
+% difference between methods.
+%
+% PLACE IT in Sec. V alongside the baseline results. Requires booktabs
+% and makecell, both already used in main.tex.
+%
+% STATUS OF EACH NUMBER:
+%   DIDroid accuracy 93.36       - reported by the authors
+%   DIDroid macro-F1 82.97       - COMPUTED HERE from its Table 5
+%   EntropLyzer 98.3             - reported; averaging method not stated
+%   Islam 95.0                   - reported; SMOTE applied before split
+%   This work                    - 20 repeated partitions, corrected features
+% =====================================================================
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\caption{Centralized 12-category classification on CCCS-CIC-AndMal-2020. The
+evaluation protocol differs across studies and accounts for more of the spread
+than the choice of method does: our own gradient-boosted baseline moves by 11.5
+points of macro-F1 between the two protocols while the model is unchanged.}
+\label{tab:centralcomp}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrccl}
+\toprule
+Study & \makecell[l]{Features\\(release)} & Samples & \makecell{Accuracy\\(\%)} & \makecell{Macro-F1\\(\%)} & Evaluation protocol \\
+\midrule
+DIDroid \cite{cicandmal2020}              & static, 9{,}504-d  & $\sim$400{,}000 & 93.36 & 82.97$^{a}$   & stratified random split \\
+EntropLyzer \cite{keyes2021entropLyzer}   & dynamic, 141-d     & $\sim$22{,}600  & n/r   & 98.3$^{b}$    & split selected for best results \\
+Islam \emph{et al.} \cite{islam2023ensemble} & dynamic, 141-d  & 53{,}439        & 95.0  & n/r           & SMOTE applied before split$^{c}$ \\
+\addlinespace[2pt]
+This work, XGBoost                        & dynamic, 125-d     & 22{,}029        & 99.80 & 99.13         & stratified random split \\
+\textbf{This work, XGBoost}               & \textbf{dynamic, 125-d} & \textbf{22{,}029} & \textbf{96.46} & \textbf{87.66} & \textbf{family-disjoint}$^{d}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\begin{minipage}{\textwidth}
+\footnotesize
+$^{a}$Not reported by the authors; computed here from the per-category
+precision, recall and F1 of its Table~5 (macro-precision 84.87\%, macro-recall
+81.50\%). Its headline 93.36\% corresponds to the sample-weighted F1, 93.35\%
+from the same table, a 10.4-point divergence from the macro average on this
+145:1 imbalance.
+$^{b}$Decision Tree. The averaging method is not stated, and the paper selects
+80:20 after trying ``various training and testing set combinations to achieve
+the best results''. The figure is consistent with our own tree baselines under
+the random protocol (Random Forest 98.91\%, Decision Tree 93.66\%).
+$^{c}$Oversampling applied before partitioning, so synthetic minority samples
+appear on both sides of the split; the reported figure is closer in meaning to a
+balanced-test accuracy measured under leakage.
+$^{d}$Twenty per cent of the malware families within each category are held out
+entirely, so no family appears in both training and test. Mean of 20 repeated
+partitions.
+
+\vspace{2pt}
+Our figures use the 125 shared dynamic features with structurally absent cells
+reconstructed as zero rather than mean-imputed; see
+Section~\ref{sec:covdisclosure}. The sample counts are not directly comparable:
+two studies report 53{,}439 records for the dynamic release where the file used
+here holds 22{,}029, and we were unable to reconcile the difference.
+Fourteen-category studies on this dataset (Batouche and Jahankhani, 89.0\%;
+Musikawan \emph{et al.}, 78.82\%) are omitted as a different task.
+\end{minipage}
+\end{table*}
